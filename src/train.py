@@ -2,8 +2,8 @@
 import csv
 import json
 import random
-from pathlib import Path
 import sys
+from pathlib import Path
 
 SYNTH_DIR = Path("data/synthetic/diffusion")
 
