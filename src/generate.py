@@ -11,7 +11,7 @@ from PIL import Image, ImageFilter
 from src import config
 
 DATA_DIR = Path("data") / config.CATEGORY
-MODEL = "stable-diffusion-v1-5/stable-diffusion-inpainting"
+MODEL = "stable-diffusion-v1-5/stable-diffusion-v1-5"
 PROMPTS = {
     "bent": "bent deformed edge of a metal nut",
     "color": "paint stain on a metal nut",
@@ -27,7 +27,7 @@ def load_pair(row):
     return image, mask
 
 
-def generate(pipe, image, mask, kind, strength=0.6, steps=30, seed=0):
+def generate(pipe, image, mask, kind, strength=0.35, steps=30, seed=0):
     output = pipe(
         prompt=PROMPTS[kind], image=image, mask_image=mask,
         strength=strength, num_inference_steps=steps,
@@ -46,7 +46,7 @@ def main():
 
     out_dir = Path("results/study")
     out_dir.mkdir(parents=True, exist_ok=True)
-    studies = {"strength": [0.3, 0.5, 0.7, 0.9], "steps": [20, 30, 50], "seed": [0, 1, 2]}
+    studies = {"strength": [0.2, 0.35, 0.5, 0.65], "steps": [20, 30, 50], "seed": [0, 1, 2]}
     for name, values in studies.items():
         start = time.time()
         images = [generate(pipe, image, mask, "scratch", **{name: v}) for v in values]
