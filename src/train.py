@@ -1,3 +1,4 @@
+"""Train and evaluate a ResNet-18 binary classifier for metal nut defect detection."""
 import csv
 import json
 import random
