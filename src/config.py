@@ -1,3 +1,4 @@
+import os
 SEED = 42
 CATEGORY = "metal_nut"
 IMAGE_SIZE = 256
@@ -8,3 +9,4 @@ SEEDS = (0, 1, 2)
 EPOCHS = 15
 BATCH_SIZE = 32
 LEARNING_RATE = 1e-4
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen3:0.6b")

@@ -1,22 +1,22 @@
-"""Generate and validate a metal-nut inspection report with LangGraph.
+"""Build and run a LangGraph quality-inspection report assistant.
 
-Loads experiment metrics, drafts a fact-grounded summary using a local text
-generation model, supports human review, and writes the approved report to Markdown.
+The module formats experiment metrics, validates reported numbers, and supports
+LLM drafting plus an interruptible human review workflow.
 """
 
 import json
 import re
-from datetime import date
 from pathlib import Path
 from typing import TypedDict
 
 import numpy as np
+import ollama
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command, interrupt
-from transformers import pipeline
+from langgraph.types import interrupt
 
-MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+from src import config
+
 RUNS = ("baseline", "vae", "diffusion")
 METRICS = ("precision", "recall", "f1", "auroc", "recall_scratch")
 NUMBER = r"(?<![\w.])\d+(?:\.\d+)?(?!\w)"
@@ -26,7 +26,16 @@ Copy numbers exactly. Do not calculate new numbers or use numbered lists.
 Do not claim an improvement when differences are within the standard deviations."""
 CONTEXT = """Task: detect defective metal nuts (good vs defect), ResNet18.
 Test set: 61 good and 45 defect images. 3 seeds. Real training defects: 29.
-Synthetic images added: 110 per generator."""
+Generators used 22 of them (no flip). Synthetic images added: 110 per generator."""
+
+
+class State(TypedDict):
+    facts: str
+    messages: list
+    text: str
+    issues: list
+    attempts: int
+    next: str
 
 
 def build_table():
@@ -46,38 +55,38 @@ def unverified(text, facts):
     return sorted(set(re.findall(NUMBER, text)) - set(re.findall(NUMBER, facts)))
 
 
-class State(TypedDict):
-    messages: list
-    text: str
-    issues: list
-    attempts: int
-    approved: bool
+def ask_llm(messages):
+    response = ollama.chat(model=config.LLM_MODEL, messages=messages, think=False,
+                           options={"temperature": 0, "num_predict": 500})
+    return response.message.content
 
 
-def build_graph(chat, facts):
-    def draft(state):
-        reply = chat(state["messages"], max_new_tokens=500, do_sample=False)
-        message = reply[0]["generated_text"][-1]
-        return {"text": message["content"], "attempts": state["attempts"] + 1,
-                "messages": state["messages"] + [message]}
+def draft(state):
+    text = ask_llm(state["messages"])
+    return {"text": text, "attempts": state["attempts"] + 1,
+            "messages": state["messages"] + [{"role": "assistant", "content": text}]}
 
-    def check(state):
-        issues = unverified(state["text"], facts)
-        messages = state["messages"]
-        if issues:
-            fix = f"Rewrite without these numbers, not in the facts: {issues}"
-            messages = messages + [{"role": "user", "content": fix}]
-        return {"issues": issues, "messages": messages}
 
-    def review(state):
-        answer = interrupt({"text": state["text"], "issues": state["issues"]})
-        if answer.lower() == "approve":
-            if not state["issues"]:
-                return {"approved": True}
-            answer = f"Remove these numbers: {state['issues']}"
-        return {"attempts": 0,
-                "messages": state["messages"] + [{"role": "user", "content": answer}]}
+def check(state):
+    issues = unverified(state["text"], state["facts"])
+    messages = state["messages"]
+    if issues:
+        fix = f"Rewrite without these numbers, not in the facts: {issues}"
+        messages = messages + [{"role": "user", "content": fix}]
+    return {"issues": issues, "messages": messages}
 
+
+def review(state):
+    answer = interrupt("review")
+    if answer["action"] == "approve":
+        issues = unverified(answer["text"], state["facts"])
+        return {"text": answer["text"], "issues": issues,
+                "next": "review" if issues else END}
+    feedback = {"role": "user", "content": answer["text"]}
+    return {"attempts": 0, "next": "draft", "messages": state["messages"] + [feedback]}
+
+
+def build_graph():
     graph = StateGraph(State)
     graph.add_node("draft", draft)
     graph.add_node("check", check)
@@ -87,33 +96,5 @@ def build_graph(chat, facts):
     graph.add_conditional_edges(
         "check", lambda s: "draft" if s["issues"] and s["attempts"] < 3 else "review",
         ["draft", "review"])
-    graph.add_conditional_edges(
-        "review", lambda s: END if s["approved"] else "draft", [END, "draft"])
+    graph.add_conditional_edges("review", lambda s: s["next"], ["draft", "review", END])
     return graph.compile(checkpointer=InMemorySaver())
-
-
-def main():
-    table = build_table()
-    facts = f"{CONTEXT}\n\n{table}"
-    chat = pipeline("text-generation", model=MODEL, device_map="auto")
-    app = build_graph(chat, facts)
-    run_config = {"configurable": {"thread_id": "report"}}
-    messages = [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": facts}]
-
-    state = app.invoke({"messages": messages, "attempts": 0, "approved": False},
-                       run_config)
-    while "__interrupt__" in state:
-        print(f"\n{state['text']}\n\nUnverified numbers: {state['issues'] or 'none'}")
-        answer = input("\nType 'approve' or ask for a change: ").strip()
-        state = app.invoke(Command(resume=answer), run_config)
-
-    reviewer = input("Your name: ").strip()
-    Path("results/report.md").write_text(
-        f"# Inspection report\n\n## Results\n\n{table}\n\n{state['text']}\n\n"
-        f"---\nWritten by {MODEL}, validated by {reviewer} on {date.today()}.\n",
-        encoding="utf-8")
-    print("Saved results/report.md")
-
-if __name__ == "__main__":
-    main()

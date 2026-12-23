@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QualiSight</title>
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    [hidden] {
+        display: none !important;
+    }
+
+    body {
+        margin: 0;
+        font: 15px system-ui, sans-serif;
+        background: #f4f6f9;
+        color: #1c2536;
+    }
+
+    header {
+        background: #111c33;
+        color: #fff;
+        padding: 16px 32px;
+        font-weight: 600;
+    }
+
+    main {
+        max-width: 1100px;
+        margin: 24px auto;
+        padding: 0 16px;
+        display: grid;
+        grid-template-columns: 340px 1fr;
+        gap: 20px;
+        align-items: start;
+    }
+
+    @media (max-width: 800px) {
+        main {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .card {
+        background: #fff;
+        border: 1px solid #e3e8ef;
+        border-radius: 12px;
+        padding: 20px;
+    }
+
+    h2 {
+        margin: 0 0 12px;
+        font-size: 16px;
+    }
+
+    #drop {
+        display: block;
+        border: 2px dashed #c5cedb;
+        border-radius: 10px;
+        padding: 24px;
+        text-align: center;
+        cursor: pointer;
+    }
+
+    #drop:hover {
+        border-color: #2f6fed;
+        background: #f5f8ff;
+    }
+
+    #preview {
+        width: 100%;
+        border-radius: 8px;
+        margin-top: 12px;
+    }
+
+    button,
+    .button {
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font: inherit;
+        font-weight: 600;
+        background: #2f6fed;
+        color: #fff;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+    }
+
+    button.secondary {
+        background: #e8edf5;
+        color: #1c2536;
+    }
+
+    button:disabled {
+        opacity: .5;
+        cursor: default;
+    }
+
+    #inspect {
+        width: 100%;
+        margin-top: 12px;
+    }
+
+    textarea,
+    input[type=text] {
+        width: 100%;
+        font: inherit;
+        padding: 10px;
+        margin-bottom: 10px;
+        border: 1px solid #d3dae5;
+        border-radius: 8px;
+    }
+
+    .badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 99px;
+        font-weight: 700;
+    }
+
+    .ok {
+        background: #e3f6ea;
+        color: #13703a;
+    }
+
+    .bad {
+        background: #fde8e8;
+        color: #b3261e;
+    }
+
+    .warn {
+        background: #fff3d6;
+        color: #8a5a00;
+    }
+
+    #loader {
+        text-align: center;
+        padding: 40px;
+    }
+
+    .spinner {
+        width: 40px;
+        height: 40px;
+        margin: 0 auto 12px;
+        border: 4px solid #e3e8ef;
+        border-top-color: #2f6fed;
+        border-radius: 50%;
+        animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+</style>
+
+<header>QualiSight · Industrial Inspection</header>
+<main>
+    <section class="card">
+        <h2>1. Upload image</h2>
+        <label id="drop" for="file">Drop a product image or click to browse</label>
+        <input type="file" id="file" accept="image/*" hidden>
+        <img id="preview" alt="Selected product" hidden>
+        <button id="inspect" disabled>Inspect</button>
+    </section>
+
+    <section class="card">
+        <h2>2. Review report</h2>
+        <p id="empty">Upload an image to start an inspection.</p>
+        <div id="loader" role="status" hidden>
+            <div class="spinner"></div>
+            <div id="message"></div>
+        </div>
+        <p id="error" class="badge bad" role="alert" hidden></p>
+        <div id="panel" hidden>
+            <p><span id="verdict" class="badge"></span> <span id="scores"></span></p>
+            <p><span id="check" class="badge"></span></p>
+            <textarea id="text" rows="16" aria-label="Report draft"></textarea>
+            <div id="actions">
+                <input type="text" id="feedback" placeholder="Ask for a change, e.g. shorten the analysis">
+                <input type="text" id="reviewer" placeholder="Your name">
+                <button id="revise" class="secondary">Ask for change</button>
+                <button id="approve">Approve</button>
+            </div>
+            <a id="export" class="button" hidden>Download PDF</a>
+        </div>
+    </section>
+</main>
+
+<script>
+    const $ = ( id ) => document.getElementById( id );
+    let reportId;
+
+    function selectFile() {
+        const file = $( "file" ).files[ 0 ];
+        if ( !file ) return;
+        $( "preview" ).src = URL.createObjectURL( file );
+        $( "preview" ).hidden = false;
+        $( "inspect" ).disabled = false;
+        $( "panel" ).hidden = $( "error" ).hidden = true;
+        $( "empty" ).hidden = false;
+    }
+
+    $( "file" ).onchange = selectFile;
+    $( "drop" ).ondragover = ( event ) => event.preventDefault();
+    $( "drop" ).ondrop = ( event ) => {
+        event.preventDefault();
+        if ( $( "file" ).disabled ) return;
+        $( "file" ).files = event.dataTransfer.files;
+        selectFile();
+    };
+
+    function setBusy( busy ) {
+        document.querySelectorAll( "button, #file" ).forEach( ( el ) => ( el.disabled = busy ) );
+        $( "loader" ).hidden = !busy;
+    }
+
+    async function call( url, options, message ) {
+        setBusy( true );
+        $( "error" ).hidden = $( "empty" ).hidden = true;
+        const start = Date.now();
+        const tick = () => ( $( "message" ).textContent =
+            `${message} ${Math.round( ( Date.now() - start ) / 1000 )}s` );
+        tick();
+        const timer = setInterval( tick, 1000 );
+        try {
+            const response = await fetch( url, options );
+            const data = await response.json().catch( () => ( {} ) );
+            if ( !response.ok ) {
+                throw new Error( typeof data.detail === "string" ? data.detail : "Request failed" );
+            }
+            $( "text" ).value = data.text;
+            $( "check" ).textContent = data.issues.length
+                ? "Unverified numbers: " + data.issues.join( ", " )
+                : "Numbers verified";
+            $( "check" ).className = "badge " + ( data.issues.length ? "warn" : "ok" );
+            return data;
+        } catch ( error ) {
+            $( "error" ).textContent = error.message;
+            $( "error" ).hidden = false;
+        } finally {
+            clearInterval( timer );
+            setBusy( false );
+        }
+    }
+
+    $( "inspect" ).onclick = async () => {
+        const body = new FormData();
+        body.append( "file", $( "file" ).files[ 0 ] );
+        $( "panel" ).hidden = true;
+        const data = await call( "/inspect", { method: "POST", body }, "Generating your report..." );
+        if ( !data ) return;
+        reportId = data.id;
+        const { verdict, score, threshold } = data.details;
+        $( "verdict" ).textContent = verdict;
+        $( "verdict" ).className = "badge " + ( verdict === "GOOD" ? "ok" : "bad" );
+        $( "scores" ).textContent = `Defect score ${score} (threshold ${threshold})`;
+        $( "panel" ).hidden = $( "actions" ).hidden = false;
+        $( "export" ).hidden = true;
+    };
+
+    async function review( action ) {
+        const data = await call( "/review/" + reportId, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify( {
+                action,
+                text: $( action === "approve" ? "text" : "feedback" ).value,
+                reviewer: $( "reviewer" ).value,
+            } ),
+        }, action === "approve" ? "Finalizing..." : "Rewriting your report..." );
+        if ( data && data.approved ) {
+            $( "check" ).textContent = "Approved";
+            $( "actions" ).hidden = true;
+            $( "export" ).href = "/report/" + reportId;
+            $( "export" ).hidden = false;
+        }
+    }
+    $( "approve" ).onclick = () => review( "approve" );
+    $( "revise" ).onclick = () => review( "revise" );
+</script>
+
+</html>
