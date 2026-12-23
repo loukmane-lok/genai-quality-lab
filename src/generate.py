@@ -27,10 +27,11 @@ def load_pair(row):
     return image, mask
 
 
-def generate(pipe, image, mask, kind, strength=0.35, steps=30, seed=0):
+def generate(pipe, image, mask, kind, strength=0.25, steps=30, seed=0):
     output = pipe(
         prompt=PROMPTS[kind], image=image, mask_image=mask,
         strength=strength, num_inference_steps=steps,
+        padding_mask_crop=32,  # crop around the defect, upscale, paste back
         generator=torch.Generator("cuda").manual_seed(seed),
     ).images[0]
     return Image.composite(output, image, mask)  # keep the rest untouched
@@ -46,7 +47,7 @@ def main():
 
     out_dir = Path("results/study")
     out_dir.mkdir(parents=True, exist_ok=True)
-    studies = {"strength": [0.2, 0.35, 0.5, 0.65], "steps": [20, 30, 50], "seed": [0, 1, 2]}
+    studies = {"strength": [0.15, 0.25, 0.35, 0.5], "steps": [20, 30, 50], "seed": [0, 1, 2]}
     for name, values in studies.items():
         start = time.time()
         images = [generate(pipe, image, mask, "scratch", **{name: v}) for v in values]
