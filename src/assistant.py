@@ -8,14 +8,12 @@ import json
 import re
 from datetime import date
 from pathlib import Path
-
 from typing import TypedDict
 
+import numpy as np
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
-
-import numpy as np
 from transformers import pipeline
 
 MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
