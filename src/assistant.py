@@ -20,14 +20,14 @@ from src import config
 RUNS = ("baseline", "vae", "diffusion")
 METRICS = ("precision", "recall", "f1", "auroc", "recall_scratch")
 NUMBER = r"(?<![\w.])\d+(?:\.\d+)?(?!\w)"
-SYSTEM = """You are a quality inspection assistant. Using only the facts given,
-write three short sections: Analysis, Limitations, Recommendations.
-Copy numbers exactly. Do not calculate new numbers or use numbered lists.
-Do not claim an improvement when differences are within the standard deviations."""
-CONTEXT = """Task: detect defective metal nuts (good vs defect), ResNet18.
-Test set: 61 good and 45 defect images. 3 seeds. Real training defects: 29.
-Generators used 22 of them (no flip). Synthetic images added: 110 per generator."""
-
+SYSTEM = """You are a quality inspection assistant writing for a line operator.
+Using only the facts given, write three short sections:
+Finding, Recommended action, Reliability.
+Repeat the given action; do not change it. Do not guess the defect type,
+location or cause. Copy numbers exactly. Do not use numbered lists."""
+CONTEXT = """Item: metal nut. The model only classifies good or defect.
+Its reliability was measured on 61 good and 45 defect test images.
+It can miss defects, especially scratches."""
 
 class State(TypedDict):
     facts: str
@@ -41,7 +41,7 @@ class State(TypedDict):
 def build_table():
     lines = ["| Run | " + " | ".join(METRICS) + " |",
              "|---" * (len(METRICS) + 1) + "|"]
-    for run in RUNS:
+    for run in ("baseline",):
         results = json.loads(Path(f"results/{run}.json").read_text())
         cells = []
         for metric in METRICS:

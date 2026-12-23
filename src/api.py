@@ -22,18 +22,16 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi.responses import FileResponse, Response
-from src.pdf import build_pdf
-
 import ollama
 from fastapi import FastAPI, HTTPException, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, Response
 from langgraph.graph import END
 from langgraph.types import Command
 from PIL import Image
 from pydantic import BaseModel
 
 from src import assistant, config, inference
+from src.pdf import build_pdf
 
 app = FastAPI()
 graph = assistant.build_graph()

@@ -28,5 +28,8 @@ def load_model():
 def inspect(image):
     model, threshold = load_model()
     score = model(EVAL_TRANSFORM(image).unsqueeze(0)).sigmoid().item()
-    return {"verdict": "DEFECT" if score >= threshold else "GOOD",
-            "score": f"{score:.3f}", "threshold": f"{threshold:.3f}"}
+    defect = score >= threshold
+    return {"verdict": "DEFECT" if defect else "GOOD",
+            "score": f"{score:.3f}", "threshold": f"{threshold:.3f}",
+            "action": "Set aside for manual check" if defect
+            else "Accept, subject to routine spot checks"}

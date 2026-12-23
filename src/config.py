@@ -1,4 +1,5 @@
 import os
+
 SEED = 42
 CATEGORY = "metal_nut"
 IMAGE_SIZE = 256

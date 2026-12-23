@@ -29,7 +29,7 @@ def build_pdf(summary, table, analysis, footer):
     write(summary)
     pdf.ln(4)
 
-    write("Experiment results", 13, "B")
+    write("Model reliability", 13, "B")
     pdf.set_font("helvetica", "", 8)
     with pdf.table() as grid:
         for line in table.splitlines():
