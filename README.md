@@ -4,10 +4,10 @@
 
 ![CI](https://github.com/loukmane-lok/genai-quality-lab/actions/workflows/ci.yml/badge.svg)
 
-## Summary (STAR)
+## Summary
 
 - **Situation:** manufacturers have many images of good parts but few examples of defects.
-- **Task:** build an inspection prototype and answer one question: *does synthetic data improve defect detection on unseen real images?*
+- **Task:** build an inspection prototype and answer one question: _does synthetic data improve defect detection on unseen real images?_
 - **Action:** trained a ResNet18 detector, compared real-only training with VAE and diffusion augmentation, and built a web app where an LLM drafts a report that a person approves.
 - **Result:** the real-only detector reached **100% precision and 90.4% recall** (mean of 3 seeds, 106 test images). **Neither generator clearly improved detection.**
 
@@ -17,28 +17,28 @@
 
 Binary classification (good vs. defect) on the `metal_nut` category of [MVTec AD](https://www.mvtec.com/company/research/datasets/mvtec-ad). Defect types: bent, color, flip, scratch.
 
-| Split | Good | Defect | bent / color / flip / scratch |
-|---|---|---|---|
-| Train | 145 | 29 | 8 / 7 / 7 / 7 |
-| Validation | 36 | 19 | 5 / 4 / 5 / 5 |
-| Test | 61 | 45 | 12 / 11 / 11 / 11 |
+| Split      | Good | Defect | bent / color / flip / scratch |
+| ---------- | ---- | ------ | ----------------------------- |
+| Train      | 145  | 29     | 8 / 7 / 7 / 7                 |
+| Validation | 36   | 19     | 5 / 4 / 5 / 5                 |
+| Test       | 61   | 45     | 12 / 11 / 11 / 11             |
 
 The split is stratified by type, seeded (42), saved in `splits.csv` and made **before any generation**. It differs from the official MVTec split, so **scores are not comparable to published benchmarks**.
 
 ## Models and decisions
 
-| Decision | Why |
-|---|---|
-| ResNet18 pretrained on ImageNet | Too few images to train from scratch; light to run |
-| Weighted loss | Good images outnumber defects 5 to 1 in training |
-| Rotations, no mirroring | A mirrored good nut can look like the `flip` defect |
-| Best checkpoint and threshold chosen on validation | Test is used only for scoring |
-| Stable Diffusion 1.5, inpainting pipeline | Pretrained, changes only the defect area |
-| Small VAE | Required second family; cheap to train |
-| No `flip` generation | Whole-part error; baseline already detected it |
-| Deploy the baseline | Neither generator improved F1 |
-| Local LLM through Ollama | No paid API; model set in `config.py` |
-| LangGraph | Makes the check, retry and human pause explicit |
+| Decision                                           | Why                                                 |
+| -------------------------------------------------- | --------------------------------------------------- |
+| ResNet18 pretrained on ImageNet                    | Too few images to train from scratch; light to run  |
+| Weighted loss                                      | Good images outnumber defects 5 to 1 in training    |
+| Rotations, no mirroring                            | A mirrored good nut can look like the `flip` defect |
+| Best checkpoint and threshold chosen on validation | Test is used only for scoring                       |
+| Stable Diffusion 1.5, inpainting pipeline          | Pretrained, changes only the defect area            |
+| Small VAE                                          | Required second family; cheap to train              |
+| No `flip` generation                               | Whole-part error; baseline already detected it      |
+| Deploy the baseline                                | Neither generator improved F1                       |
+| Local LLM through Ollama                           | No paid API; model set in `config.py`               |
+| LangGraph                                          | Makes the check, retry and human pause explicit     |
 
 ## Method
 
@@ -51,22 +51,20 @@ The split is stratified by type, seeded (42), saved in `splits.csv` and made **b
 
 Mean ± standard deviation over 3 seeds, same real test set.
 
-| Metric | Real only | + VAE | + Diffusion |
-|---|---|---|---|
-| Precision | **1.000 ± 0.000** | 0.992 ± 0.011 | 0.964 ± 0.036 |
-| Recall | **0.904 ± 0.042** | 0.889 ± 0.036 | **0.904 ± 0.038** |
-| F1 | **0.949 ± 0.024** | 0.937 ± 0.021 | 0.931 ± 0.003 |
-| AUROC | 0.995 ± 0.004 | **0.997 ± 0.002** | 0.991 ± 0.005 |
-| Recall, bent | 0.917 | **0.944** | 0.889 |
-| Recall, color | **0.939** | 0.879 | 0.909 |
-| Recall, flip | 1.000 | 1.000 | 1.000 |
-| Recall, scratch | 0.758 | 0.727 | **0.818** |
+| Metric          | Real only         | + VAE             | + Diffusion       |
+| --------------- | ----------------- | ----------------- | ----------------- |
+| Precision       | **1.000 ± 0.000** | 0.992 ± 0.011     | 0.964 ± 0.036     |
+| Recall          | **0.904 ± 0.042** | 0.889 ± 0.036     | **0.904 ± 0.038** |
+| F1              | **0.949 ± 0.024** | 0.937 ± 0.021     | 0.931 ± 0.003     |
+| AUROC           | 0.995 ± 0.004     | **0.997 ± 0.002** | 0.991 ± 0.005     |
+| Recall, bent    | 0.917             | **0.944**         | 0.889             |
+| Recall, color   | **0.939**         | 0.879             | 0.909             |
+| Recall, flip    | 1.000             | 1.000             | 1.000             |
+| Recall, scratch | 0.758             | 0.727             | **0.818**         |
 
 **Conclusion:** no measurable benefit. Differences are small relative to the test size. The diffusion gain on scratches is less than one image on average.
 
 **Likely reasons (hypotheses, not tested):** the baseline was already strong; diffusion images are near-copies of real defects; VAE samples are expected to be blurry.
-
-
 
 ## Limitations and risks
 
@@ -151,6 +149,17 @@ docker build -t qualisight .
 docker run --network host -v "$PWD/models:/app/models" -v "$PWD/results:/app/results" qualisight
 ```
 
+### Choose the report model
+
+Any [Ollama](https://ollama.com/library) chat model can write the report; the default is `qwen3:0.6b`. Larger models need more RAM and are slower.
+
+```bash
+ollama pull <model>
+LLM_MODEL=<model> uvicorn src.api:app
+```
+
+With Docker, add `-e LLM_MODEL=<model>` to `docker run`. To change the default, edit `LLM_MODEL` in `src/config.py`. The PDF footer names the configured model.
+
 ## Reproduce the experiments
 
 Download `metal_nut` into `data/metal_nut/`. Use a GPU (Colab T4); Colab already includes `diffusers`, `transformers` and `accelerate`.
@@ -176,14 +185,13 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 ## Licences, resources and AI use
 
-| Resource | Licence |
-|---|---|
+| Resource                             | Licence                          |
+| ------------------------------------ | -------------------------------- |
 | MVTec AD, and images derived from it | CC BY-NC-SA 4.0 (non-commercial) |
-| Stable Diffusion 1.5 | CreativeML OpenRAIL-M |
-| Qwen3 | Apache 2.0 |
+| Stable Diffusion 1.5                 | CreativeML OpenRAIL-M            |
+| Qwen3                                | Apache 2.0                       |
 
 A commercial deployment needs its own data: MVTec AD cannot be used commercially.
-
 
 ## References
 
