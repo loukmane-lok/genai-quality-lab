@@ -3,6 +3,9 @@ import csv
 import json
 import random
 from pathlib import Path
+import sys
+
+SYNTH_DIR = Path("data/synthetic/diffusion")
 
 import numpy as np
 import torch
@@ -56,7 +59,7 @@ def predict(model, data):
     return torch.cat(logits), torch.cat(labels).float()
 
 
-def run(rows, seed):
+def run(rows, seed, name):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -74,7 +77,7 @@ def run(rows, seed):
     criterion = nn.BCEWithLogitsLoss(pos_weight=weight).to(DEVICE)
     optimizer = torch.optim.AdamW(model.parameters(), lr=config.LEARNING_RATE)
 
-    best_loss, checkpoint = float("inf"), Path(f"models/baseline_{seed}.pt")
+    best_loss, checkpoint = float("inf"), Path(f"models/{name}_{seed}.pt")
     checkpoint.parent.mkdir(exist_ok=True)
     for _ in range(config.EPOCHS):
         model.train()
@@ -112,19 +115,29 @@ def run(rows, seed):
         metrics[f"recall_{kind}"] = sum(hits) / len(hits)
     return metrics | {"threshold": threshold, "seed": seed}
 
+def synthetic_rows():
+    paths = sorted(SYNTH_DIR.glob("*/*.png"))
+    if not paths:
+        raise SystemExit(f"No images found in {SYNTH_DIR}")
+    # ".." goes from data/metal_nut back to data/
+    return [{"path": f"../synthetic/diffusion/{p.parent.name}/{p.name}",
+             "type": p.parent.name, "split": "train"} for p in paths]
 
 def main():
     with open("splits.csv") as file:
         rows = list(csv.DictReader(file))
-    results = [run(rows, seed) for seed in config.SEEDS]
-
+    
+    name = "diffusion" if "--synthetic" in sys.argv else "baseline"
+    if name == "diffusion":
+        rows += synthetic_rows()
+    results = [run(rows, seed, name) for seed in config.SEEDS]
     for key in results[0]:
         if key not in ("seed", "threshold"):
             values = [r[key] for r in results]
             print(f"{key:14} {np.mean(values):.3f} ± {np.std(values):.3f}")
 
     Path("results").mkdir(exist_ok=True)
-    Path("results/baseline.json").write_text(json.dumps(results, indent=2))
+    Path(f"results/{name}.json").write_text(json.dumps(results, indent=2))
 
 
 if __name__ == "__main__":
