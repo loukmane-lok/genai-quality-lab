@@ -5,8 +5,7 @@ import random
 import sys
 from pathlib import Path
 
-SYNTH_DIR = Path("data/synthetic/diffusion")
-
+# SYNTH_DIR = Path("data/synthetic/diffusion")
 import numpy as np
 import torch
 from PIL import Image
@@ -115,21 +114,19 @@ def run(rows, seed, name):
         metrics[f"recall_{kind}"] = sum(hits) / len(hits)
     return metrics | {"threshold": threshold, "seed": seed}
 
-def synthetic_rows():
-    paths = sorted(SYNTH_DIR.glob("*/*.png"))
+def synthetic_rows(name):
+    paths = sorted(Path("data/synthetic", name).glob("*/*.png"))
     if not paths:
-        raise SystemExit(f"No images found in {SYNTH_DIR}")
-    # ".." goes from data/metal_nut back to data/
-    return [{"path": f"../synthetic/diffusion/{p.parent.name}/{p.name}",
+        raise SystemExit(f"No synthetic images for {name}")
+    return [{"path": f"../synthetic/{name}/{p.parent.name}/{p.name}",
              "type": p.parent.name, "split": "train"} for p in paths]
-
 def main():
     with open("splits.csv") as file:
         rows = list(csv.DictReader(file))
     
-    name = "diffusion" if "--synthetic" in sys.argv else "baseline"
-    if name == "diffusion":
-        rows += synthetic_rows()
+    name = sys.argv[1] if len(sys.argv) > 1 else "baseline"
+    if name != "baseline":
+        rows += synthetic_rows(name)
     results = [run(rows, seed, name) for seed in config.SEEDS]
     for key in results[0]:
         if key not in ("seed", "threshold"):
